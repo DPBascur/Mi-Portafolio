@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useEffect, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Stars, useTexture, AdaptiveDpr, Preload } from "@react-three/drei";
 import * as THREE from "three";
+import ShinyText from "@/components/react-bits/ShinyText";
 
 /**
  * PortfolioHero3D (optimizado y con título más abajo)
@@ -87,7 +88,7 @@ export default function PortfolioHero3D() {
         <div className="pointer-events-none absolute inset-x-0 top-0 flex h-full justify-center items-start pt-[18vh] sm:pt-[20vh]">
           <div className="mx-auto max-w-3xl text-center px-6">
             <h1 className="text-4xl sm:text-6xl font-bold tracking-tight drop-shadow-[0_0_30px_rgba(83,124,242,.65)]">
-              DPBascur — UI/UX & Dev
+              <ShinyText text="DPBascur — UI/UX & Dev" color="#e2e8f0" shineColor="#ffffff" speed={3} delay={2} />
             </h1>
             <p className="mt-4 text-base sm:text-lg text-slate-300/85">
               React · TypeScript · Python · React Native · Node — Soy un Estudiante de

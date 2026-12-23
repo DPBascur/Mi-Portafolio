@@ -4,8 +4,8 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export const metadata: Metadata = {
-  title: "Portafolio - DPBascur",
-  description: "Mi portafolio",
+  title: "Daniel Peña Bascur | Desarrollo y diseño digital",
+  description: "Portafolio de Daniel Peña Bascur: proyectos de desarrollo web, aplicaciones móviles y experiencias digitales.",
 };
 
 export const viewport: Viewport = {
