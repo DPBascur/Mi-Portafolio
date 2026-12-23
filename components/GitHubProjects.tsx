@@ -53,7 +53,7 @@ export default function GitHubProjects() {
   const filtered = repositories.filter(repo => (language === "Todos" || repo.language === language) && `${repo.name} ${repo.description ?? ""}`.toLocaleLowerCase().includes(normalizedQuery));
 
   return <div className="github-projects">
-    <div className="github-heading"><div><h3>Más en GitHub<span>.</span></h3><p>Una mirada a lo que he estado construyendo.</p></div><a href="https://github.com/DPBascur?tab=repositories" target="_blank" rel="noopener noreferrer" className="github-profile-link"><FaGithub /> @DPBascur <FiArrowUpRight /></a></div>
+    <div className="github-heading"><div><h2 id="github-heading">Más en GitHub<span>.</span></h2><p>Una mirada a lo que he estado construyendo.</p></div><a href="https://github.com/DPBascur?tab=repositories" target="_blank" rel="noopener noreferrer" className="github-profile-link"><FaGithub /> @DPBascur <FiArrowUpRight /></a></div>
     {status === "loading" && <p className="github-status" role="status">Cargando repositorios de GitHub…</p>}
     {status === "error" && <div className="github-status" role="status">No se pudieron cargar los repositorios en este momento. <button type="button" onClick={() => setAttempt(value => value + 1)}>Reintentar</button> o <a href="https://github.com/DPBascur?tab=repositories" target="_blank" rel="noopener noreferrer">verlos en GitHub</a>.</div>}
     {status === "ready" && repositories.length === 0 && <p className="github-status">No hay repositorios públicos disponibles.</p>}
