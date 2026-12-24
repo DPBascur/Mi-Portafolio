@@ -63,10 +63,6 @@ export default function Tilt3D({
     glareOpacity.set(0);
   }
 
-  if (reduced) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
     <div
       ref={ref}

@@ -3,12 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { cubicBezier, motion, useMotionTemplate, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, ViewTransition, type ReactNode } from "react";
 import { FiArrowUpRight } from "react-icons/fi";
 import { projects, type Project } from "@/lib/projects";
 import ProjectCarousel from "@/components/ProjectCarousel";
-import Tilt3D from "@/components/Tilt3D";
 import { scrollToY } from "@/components/galaxy/useSectionScroll";
+import { useHydrated } from "@/components/useHydrated";
 import styles from "./FeaturedProjects.module.css";
 
 /**
@@ -58,6 +58,7 @@ function ProjectPanel({ project, index, count, progress, active, reduced, render
   const nextDirection = directions[(index + 1) % directions.length];
   const vector = vectors[direction];
   const nextVector = vectors[nextDirection];
+  const hydrated = useHydrated();
   const segment = 1 / (count - 1);
   const first = index === 0;
   const last = index === count - 1;
@@ -93,7 +94,6 @@ function ProjectPanel({ project, index, count, progress, active, reduced, render
 
   const gallery = useShift(enter, leave, vector, nextVector, 10);
   const copy = useShift(enter, leave, vector, nextVector, 20);
-  const zoom = useTransform(enter, [0, 1], [1.14, 1]);
   // Cambio de plano 3D: el panel saliente retrocede e inclina en perspectiva mientras el entrante corta limpio en primer plano
   const scale = useTransform(leave, [0, 1], [1, 0.9]);
   const rotateX = useTransform(leave, value => (nextDirection === "down" ? -value * 7 : 0));
@@ -110,27 +110,27 @@ function ProjectPanel({ project, index, count, progress, active, reduced, render
         style={reduced ? { opacity: active ? 1 : 0 } : { clipPath: clip, scale, rotateX, rotateY, opacity, filter, transformPerspective: 1300 }}
       >
         <motion.div className={styles.galleryWrap} style={reduced ? undefined : gallery}>
-          <Tilt3D className={styles.galleryTilt} maxTilt={7} scaleOnHover={1.015}>
+          <ViewTransition name={active ? `cover-${project.slug}` : undefined} share="morph" default="none">
             <div className={styles.gallery}>
-              <motion.div className={styles.zoom} style={reduced ? undefined : { scale: zoom }}>
-                <ProjectCarousel name={project.name} slides={project.slides} number={index} paused={!active} />
-              </motion.div>
+              <ProjectCarousel name={project.name} slides={project.slides} paused={!active} />
             </div>
-          </Tilt3D>
+          </ViewTransition>
         </motion.div>
         <motion.div className={styles.copy} style={reduced ? undefined : copy}>
           <span className={styles.kicker}>{String(index + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}</span>
-          <h3 id={`featured-title-${project.slug}`}>{project.name}</h3>
+          <ViewTransition name={active ? `title-${project.slug}` : undefined} share="morph" default="none">
+            <h3 id={`featured-title-${project.slug}`}>{project.name}</h3>
+          </ViewTransition>
           <p>{project.description}</p>
           <div className="tags">{project.tags.map(renderTechnology)}</div>
           <div className={styles.links}>
-            <Link href={`/proyectos/${project.slug}`}>Ver proyecto <FiArrowUpRight aria-hidden="true" /></Link>
+            <Link href={`/proyectos/${project.slug}`} transitionTypes={["nav-forward"]}>Ver proyecto <FiArrowUpRight aria-hidden="true" /></Link>
             <a href={project.github} target="_blank" rel="noopener noreferrer">Ver código <FiArrowUpRight aria-hidden="true" /></a>
             {project.demo && <a href={project.demo} target="_blank" rel="noopener noreferrer">Ver demo <FiArrowUpRight aria-hidden="true" /></a>}
           </div>
         </motion.div>
       </motion.article>
-      {!reduced && (
+      {!(hydrated && reduced) && (
         <motion.svg className={styles.edge} style={{ opacity: edgeOpacity }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <motion.line x1={xs[edgeA]} y1={ys[edgeA]} x2={xs[edgeB]} y2={ys[edgeB]} />
         </motion.svg>
@@ -166,7 +166,7 @@ export default function FeaturedProjects({ renderTechnology }: { renderTechnolog
 
   return (
     <div className={styles.stage} ref={stage}>
-      <div className={styles.board} data-selected={directions[selected % directions.length]}>
+      <div className={`${styles.board} glow-board`} data-selected={directions[selected % directions.length]}>
         <div className={styles.previews} aria-label="Proyectos destacados" role="group">
           {projects.map((item, index) => {
             const direction = directions[index % directions.length];

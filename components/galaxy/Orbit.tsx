@@ -5,9 +5,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
 import type { World } from "./Planet";
 import { useSectionScroll } from "./useSectionScroll";
+import type { ShipState } from "./Rocket3D";
+import Words3D from "@/components/fx/Words3D";
 
 const Planet = dynamic(() => import("./Planet"), { ssr: false });
 const BlackHole3D = dynamic(() => import("./BlackHole3D"), { ssr: false });
+const Rocket3D = dynamic(() => import("./Rocket3D"), { ssr: false });
+/** Mitad de `ROCKET_BOX`; se repite aquí para no arrastrar three al paquete inicial. */
+const ROCKET_HALF = 210;
 let webGLAvailable: boolean | undefined;
 
 export function useWebGL() {
@@ -24,7 +29,7 @@ export function useWebGL() {
   return available;
 }
 
-export function OrbitStop({ world, children }: { world: World; children: ReactNode }) {
+export function OrbitStop({ world, title, children }: { world: World; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const mounted = useInView(ref, { once: true, margin: "500px" });
   const onScreen = useInView(ref, { margin: "80px" });
@@ -45,6 +50,7 @@ export function OrbitStop({ world, children }: { world: World; children: ReactNo
       <motion.div className="orbit-copy" initial={false}
         whileInView={reduced ? undefined : { opacity: [0.5, 1], y: [22, 0] }}
         viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}>
+        <h2 aria-label={title}><Words3D text={title} by="letter" /></h2>
         {children}
       </motion.div>
     </div>
@@ -72,6 +78,11 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
   const foreWake = useRef<SVGPathElement>(null);
   const aftWakeGrad = useRef<SVGLinearGradientElement>(null);
   const foreWakeGrad = useRef<SVGLinearGradientElement>(null);
+  const rocketHolder = useRef<HTMLDivElement>(null);
+  const shipState = useRef<ShipState>({ visible: false, x: 0, y: 0, angle: 0, depth: 0, scale: 1, thrust: 0 });
+  const [rocketRunning, setRocketRunning] = useState(false);
+  const rocket3d = bhWebGL && !bhReduced;
+  const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
     const regionEl = region.current;
@@ -204,13 +215,26 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       scaleOverride?: number,
       opacityOverride?: number,
     ) => {
-      const ship = inFront ? fore : aft;
-      const other = inFront ? aft : fore;
-      const flame = inFront ? foreFlame : aftFlame;
-
       const baseScale = isMobile ? 0.68 : 1.12;
       const s = (scaleOverride ?? (1 + depth * 0.26)) * baseScale;
       const op = opacityOverride ?? (0.58 + (depth + 1) * 0.21);
+      const holder = rocketHolder.current;
+      if (holder) {
+        const scroll = Math.max(0, window.scrollY - top);
+        Object.assign(shipState.current, { visible: true, x: point.x, y: point.y, angle, depth, scale: s, thrust: thrustBoost });
+        holder.style.transform = `translate3d(${point.x - ROCKET_HALF}px, ${point.y - scroll - ROCKET_HALF}px, 0)`;
+        holder.style.zIndex = inFront ? "3" : "0";
+        holder.style.opacity = String(Math.min(1, Math.max(0, op)));
+        holder.style.visibility = "visible";
+        fore.style.visibility = "hidden";
+        aft.style.visibility = "hidden";
+        setRocketRunning(true);
+        return;
+      }
+
+      const ship = inFront ? fore : aft;
+      const other = inFront ? aft : fore;
+      const flame = inFront ? foreFlame : aftFlame;
 
       ship.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle}) scale(${s})`);
       ship.style.visibility = "visible";
@@ -260,6 +284,9 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       if (capture >= 1 || reduced.matches) {
         aft.style.visibility = "hidden";
         fore.style.visibility = "hidden";
+        shipState.current.visible = false;
+        if (rocketHolder.current) rocketHolder.current.style.visibility = "hidden";
+        setRocketRunning(false);
         rearWake.setAttribute("d", "");
         frontWake.setAttribute("d", "");
         return;
@@ -280,8 +307,8 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         const inFront = !isMobile && depth >= 0;
         const point = orbitPoint(angle);
         const heading = Math.atan2(Math.cos(angle) * launch.ry, -Math.sin(angle) * launch.rx);
-        const behind = Math.min(.72, 58 / Math.min(launch.rx, launch.ry));
-        const headGap = Math.min(.22, 22 / Math.min(launch.rx, launch.ry));
+        const behind = Math.min(1.1, (rocketHolder.current ? 130 : 58) / Math.min(launch.rx, launch.ry));
+        const headGap = Math.min(.42, (rocketHolder.current ? 56 : 22) / Math.min(launch.rx, launch.ry));
         lightWake(orbitPoint(angle - behind), orbitPoint(angle - headGap));
         positionShip(inFront, point, heading * 180 / Math.PI, depth, now);
         const dWake = wakePath(angle - behind, angle - headGap, orbitPoint);
@@ -359,7 +386,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       positionShip(inFront, point, angle, depth, now);
 
       // La estela empieza detrás de la llama (progress - 26) para no encimarse con el propulsor
-      const head = progress - (isMobile ? 18 : 26);
+      const head = progress - (rocketHolder.current ? (isMobile ? 34 : 62) : isMobile ? 18 : 26);
       const tail = Math.max(-60, head - (110 + thrustBoost * 36));
       const departureWakePoint = (distance: number) => distance < 0
         ? launchWakePoint(1 + distance / 216)
@@ -394,7 +421,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       sink = {
         x: coreRect.left + coreRect.width / 2 - rect.left,
         y: coreRect.top + coreRect.height / 2 - rect.top,
-        radius: Math.min(108, coreRect.width * .32),
+        radius: Math.min(210, coreRect.width * .28, coreRect.height * .3),
       };
       flightStart = mobile
         ? heroRect.bottom - rect.top - 16
@@ -450,7 +477,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         previous = { x: stop.x, y: exit };
       }
       const gap = contact.getBoundingClientRect().top - rect.top;
-      const arrivalX = sink.x - (mobile ? 65 : 148);
+      const arrivalX = Math.max(20, sink.x - sink.radius - (mobile ? 20 : 60));
       d += ` L ${previous.x} ${gap - 10}
         C ${previous.x} ${gap + 38}, ${arrivalX} ${flightEnd - 174}, ${arrivalX} ${flightEnd - 90}
         C ${arrivalX} ${flightEnd - 12}, ${sink.x - 46} ${flightEnd}, ${sink.x} ${flightEnd}`;
@@ -464,6 +491,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       cancelAnimationFrame(frame);
       draw();
     };
+    redraw.current = schedule;
     const observer = new ResizeObserver(measure);
     observer.observe(regionEl);
     regionEl.querySelectorAll("section, [data-orbit-world]").forEach(element => observer.observe(element));
@@ -481,6 +509,9 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", schedule);
     };
   }, []);
+
+  // Al montarse el cohete 3D (p. ej. cargando a mitad de página) hay que colocarlo sin esperar al scroll.
+  useEffect(() => redraw.current(), [rocket3d]);
 
   return (
     <div className="orbit-journey" ref={region}>
@@ -513,13 +544,26 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         <path ref={foreWake} className="orbit-wake" stroke="url(#fore-wake)" />
         <g ref={foreShip} className="orbit-ship orbit-ship--fore"><Ship prefix="fore" plumeRef={forePlume} /></g>
       </svg>
+      {rocket3d && (
+        <div className="rocket3d" ref={rocketHolder} aria-hidden="true">
+          <Rocket3D state={shipState} running={rocketRunning} />
+        </div>
+      )}
       {children}
       <section id="final-del-viaje" className="orbit-finale" aria-label="Final del viaje">
         <div className="black-hole" ref={blackHole} aria-hidden="true">
           <div className="black-hole-fallback" />
           {bhMounted && bhWebGL && <BlackHole3D animate={bhOnScreen && !bhReduced} />}
         </div>
-        <a className="orbit-restart" href="#inicio">Reiniciar viaje <span aria-hidden="true">↑</span></a>
+        <a className="orbit-restart" href="#inicio" aria-label="Reiniciar viaje: volver al inicio">
+          <span className="orbit-restart-dial" aria-hidden="true">
+            <svg viewBox="0 0 100 100">
+              <path id="restart-ring" d="M50 50m-39 0a39 39 0 1 1 78 0a39 39 0 1 1 -78 0" fill="none" />
+              <text><textPath href="#restart-ring" textLength="240">REINICIAR VIAJE · VOLVER AL INICIO ·</textPath></text>
+            </svg>
+            <i>↑</i>
+          </span>
+        </a>
       </section>
     </div>
   );
