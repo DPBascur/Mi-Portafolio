@@ -7,9 +7,10 @@ import type { World } from "./Planet";
 import { useSectionScroll } from "./useSectionScroll";
 
 const Planet = dynamic(() => import("./Planet"), { ssr: false });
+const BlackHole3D = dynamic(() => import("./BlackHole3D"), { ssr: false });
 let webGLAvailable: boolean | undefined;
 
-function useWebGL() {
+export function useWebGL() {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     if (webGLAvailable === undefined) {
@@ -25,12 +26,12 @@ function useWebGL() {
 
 export function OrbitStop({ world, children }: { world: World; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const visible = useInView(ref, { margin: "110px" });
-  const onScreen = useInView(ref);
+  const mounted = useInView(ref, { once: true, margin: "500px" });
+  const onScreen = useInView(ref, { margin: "80px" });
   const reduced = useReducedMotion();
   const webGL = useWebGL();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
-  const drift = useTransform(scrollYProgress, [0, .45, 1], [12, -9, 4]);
+  const drift = useTransform(scrollYProgress, [0, 1], [14, -14]);
 
   return (
     <div className={`orbit-stop orbit-stop--${world}`}>
@@ -38,12 +39,12 @@ export function OrbitStop({ world, children }: { world: World; children: ReactNo
         <motion.div className="orbit-world-drift" style={{ y: reduced ? 0 : drift }}>
           <div className="orbit-halo" />
           <div className="orbit-fallback" />
-          {visible && webGL && <Planet world={world} animate={onScreen && !reduced} />}
+          {mounted && webGL && <Planet world={world} animate={onScreen && !reduced} />}
         </motion.div>
       </div>
       <motion.div className="orbit-copy" initial={false}
-        whileInView={reduced ? undefined : { opacity: [0.54, 1], y: [21, 0] }}
-        viewport={{ once: true, amount: 0.35 }} transition={{ duration: 0.65, ease: "easeOut" }}>
+        whileInView={reduced ? undefined : { opacity: [0.5, 1], y: [22, 0] }}
+        viewport={{ once: true, amount: 0.3 }} transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}>
         {children}
       </motion.div>
     </div>
@@ -54,6 +55,10 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
   const region = useRef<HTMLDivElement>(null);
   useSectionScroll(region);
   const blackHole = useRef<HTMLDivElement>(null);
+  const bhMounted = useInView(blackHole, { once: true, margin: "900px" });
+  const bhOnScreen = useInView(blackHole, { margin: "80px" });
+  const bhReduced = useReducedMotion();
+  const bhWebGL = useWebGL();
   const track = useRef<SVGPathElement>(null);
   const trail = useRef<SVGPathElement>(null);
   const rearViewport = useRef<SVGSVGElement>(null);
@@ -61,9 +66,12 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
   const chapterProgress = useRef<HTMLDivElement>(null);
   const aftShip = useRef<SVGGElement>(null);
   const foreShip = useRef<SVGGElement>(null);
+  const aftPlume = useRef<SVGGElement>(null);
+  const forePlume = useRef<SVGGElement>(null);
   const aftWake = useRef<SVGPathElement>(null);
   const foreWake = useRef<SVGPathElement>(null);
-  const wakeLight = useRef<SVGLinearGradientElement>(null);
+  const aftWakeGrad = useRef<SVGLinearGradientElement>(null);
+  const foreWakeGrad = useRef<SVGLinearGradientElement>(null);
 
   useEffect(() => {
     const regionEl = region.current;
@@ -71,9 +79,12 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
     const active = trail.current;
     const aft = aftShip.current;
     const fore = foreShip.current;
+    const aftFlame = aftPlume.current;
+    const foreFlame = forePlume.current;
     const rearWake = aftWake.current;
     const frontWake = foreWake.current;
-    const gradient = wakeLight.current;
+    const rearGrad = aftWakeGrad.current;
+    const frontGrad = foreWakeGrad.current;
     const rearLayer = rearViewport.current;
     const frontLayer = frontViewport.current;
     const progressBar = chapterProgress.current;
@@ -81,7 +92,12 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
     const logo = hero?.querySelector(".logo-art");
     const contact = regionEl?.querySelector(".contact-section");
     const core = blackHole.current;
-    if (!regionEl || !hero || !logo || !contact || !core || !path || !active || !aft || !fore || !rearWake || !frontWake || !gradient || !progressBar || !rearLayer || !frontLayer) return;
+    if (
+      !regionEl || !hero || !logo || !contact || !core || !path || !active ||
+      !aft || !fore || !aftFlame || !foreFlame || !rearWake || !frontWake ||
+      !rearGrad || !frontGrad || !progressBar || !rearLayer || !frontLayer
+    ) return;
+
     const sections = Array.from(regionEl.querySelectorAll(":scope > section[id]"));
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const orbitTurn = Math.PI * 2;
@@ -99,14 +115,18 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
     let viewportAnchor = 0;
     let viewportHeight = 0;
     let viewportWidth = 0;
+    let isMobile = false;
     let chapterStarts: number[] = [];
     let previousScroll = -1;
+    let lastScrollTime = performance.now();
+    let thrustBoost = 0;
     let launch = { x: 0, y: 0, rx: 1, ry: 1 };
     let exitX = 0;
     let sink = { x: 0, y: 0, radius: 1 };
     let samples: DOMPoint[] = [];
-    let flybys: { start: number; end: number }[] = [];
+    let flybys: { backStart: number; crossover: number; end: number }[] = [];
     let frontSegments: { start: number; end: number }[] = [];
+
     const distanceAtY = (target: number) => {
       let start = 0;
       let end = samples.length - 1;
@@ -128,8 +148,8 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
     };
     const wakePath = (start: number, end: number, sample = pointAtDistance) => {
       if (end <= start) return "";
-      return Array.from({ length: 9 }, (_, index) => {
-        const point = sample(start + (end - start) * index / 8);
+      return Array.from({ length: 11 }, (_, index) => {
+        const point = sample(start + (end - start) * index / 10);
         return `${index ? "L" : "M"} ${point.x} ${point.y}`;
       }).join(" ");
     };
@@ -162,20 +182,60 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       return { x: sink.x + Math.cos(angle) * radius, y: sink.y + Math.sin(angle) * radius };
     };
     const lightWake = (tail: { x: number; y: number }, head: { x: number; y: number }) => {
-      gradient.setAttribute("x1", String(tail.x));
-      gradient.setAttribute("y1", String(tail.y));
-      gradient.setAttribute("x2", String(head.x));
-      gradient.setAttribute("y2", String(head.y));
+      for (const grad of [rearGrad, frontGrad]) {
+        grad.setAttribute("x1", String(tail.x));
+        grad.setAttribute("y1", String(tail.y));
+        grad.setAttribute("x2", String(head.x));
+        grad.setAttribute("y2", String(head.y));
+      }
     };
-    const positionShip = (ship: SVGGElement, point: { x: number; y: number }, angle: number, scale = 1) => {
-      ship.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle}) scale(${scale})`);
+
+    /**
+     * Posiciona el cohete con escala y profundidad continua según `depth` (-1 atrás, +1 adelante).
+     * Solo entra al primer plano (`inFront = true`) sobre el logo del Hero, frente a los planetas
+     * y en el agujero negro final; sobre las secciones con tarjetas viaja siempre en plano trasero.
+     */
+    const positionShip = (
+      inFront: boolean,
+      point: { x: number; y: number },
+      angle: number,
+      depth: number,
+      now: number,
+      scaleOverride?: number,
+      opacityOverride?: number,
+    ) => {
+      const ship = inFront ? fore : aft;
+      const other = inFront ? aft : fore;
+      const flame = inFront ? foreFlame : aftFlame;
+
+      const baseScale = isMobile ? 0.68 : 1.12;
+      const s = (scaleOverride ?? (1 + depth * 0.26)) * baseScale;
+      const op = opacityOverride ?? (0.58 + (depth + 1) * 0.21);
+
+      ship.setAttribute("transform", `translate(${point.x} ${point.y}) rotate(${angle}) scale(${s})`);
       ship.style.visibility = "visible";
-      (ship === fore ? aft : fore).style.visibility = "hidden";
+      ship.style.opacity = String(Math.min(1, Math.max(0, op)));
+      other.style.visibility = "hidden";
+
+      const flicker = 0.92 + Math.sin(now * 0.032) * 0.09 + Math.cos(now * 0.055) * 0.05;
+      const flameLen = (0.9 + thrustBoost * 0.65) * flicker;
+      const flameWidth = 0.94 + Math.sin(now * 0.04) * 0.06;
+      flame.setAttribute("transform", `translate(-13 0) scale(${flameLen} ${flameWidth})`);
     };
+
     const draw = (now = performance.now()) => {
       frame = 0;
       if (!length) return;
       const scroll = Math.max(0, window.scrollY - top);
+      const dt = Math.max(8, Math.min(60, now - lastScrollTime));
+      if (previousScroll >= 0 && scroll !== previousScroll) {
+        const velocity = Math.min(1, Math.abs(scroll - previousScroll) / (dt * 1.4));
+        thrustBoost = Math.max(thrustBoost * 0.85, velocity);
+      } else {
+        thrustBoost *= 0.86;
+      }
+      lastScrollTime = now;
+
       const nextChapter = chapterStarts.findIndex(start => start > scroll);
       const chapter = nextChapter < 0 ? sections.length - 1 : Math.max(0, nextChapter - 1);
       const span = Math.max(1, chapterStarts[chapter + 1] - chapterStarts[chapter]);
@@ -184,6 +244,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         + (viewportAnchor - flightStart + launchDistance) * Math.min(1, Math.max(0, (scroll - launchDistance) / 400));
       const capture = Math.min(1, Math.max(0, (target - flightEnd) / captureDistance));
       const progress = target <= flightStart ? 0 : target >= flightEnd ? length : distanceAtY(target);
+
       if (scroll !== previousScroll) {
         previousScroll = scroll;
         const viewBox = `0 ${scroll} ${viewportWidth} ${viewportHeight}`;
@@ -192,8 +253,10 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         progressBar.style.setProperty("--chapter-progress", String((chapter + localProgress) / sections.length));
         active.style.strokeDashoffset = String(length - progress);
       }
-      fore.style.opacity = "";
+
       frontWake.style.opacity = "";
+      rearWake.style.opacity = "";
+
       if (capture >= 1 || reduced.matches) {
         aft.style.visibility = "hidden";
         fore.style.visibility = "hidden";
@@ -201,25 +264,35 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         frontWake.setAttribute("d", "");
         return;
       }
+
+      // 1. Órbita en el Hero: pasa por detrás del logo (depth < 0) y por delante (depth >= 0)
       if (scroll <= 1) {
         if (departureAngle !== undefined) {
           departureAngle = undefined;
           idleAngle = -.65;
           idleFrame = now;
         }
-        idleAngle = (idleAngle + Math.min(Math.max(0, now - (idleFrame || now)), 50) * orbitTurn / 5900) % orbitTurn;
+        idleAngle = (idleAngle + Math.min(Math.max(0, now - (idleFrame || now)), 50) * orbitTurn / 6800) % orbitTurn;
         idleFrame = now;
         const angle = idleAngle;
+        const depth = Math.sin(angle);
+        // En móvil mantenemos el cohete detrás del texto del héroe para no tapar el titular
+        const inFront = !isMobile && depth >= 0;
         const point = orbitPoint(angle);
         const heading = Math.atan2(Math.cos(angle) * launch.ry, -Math.sin(angle) * launch.rx);
-        const behind = Math.min(.95, 82 / Math.min(launch.rx, launch.ry));
-        lightWake(orbitPoint(angle - behind), point);
-        positionShip(fore, point, heading * 180 / Math.PI, 1.08 + Math.sin(angle) * .13);
-        rearWake.setAttribute("d", "");
-        frontWake.setAttribute("d", wakePath(angle - behind, angle - .065, orbitPoint));
+        const behind = Math.min(.72, 58 / Math.min(launch.rx, launch.ry));
+        const headGap = Math.min(.22, 22 / Math.min(launch.rx, launch.ry));
+        lightWake(orbitPoint(angle - behind), orbitPoint(angle - headGap));
+        positionShip(inFront, point, heading * 180 / Math.PI, depth, now);
+        const dWake = wakePath(angle - behind, angle - headGap, orbitPoint);
+        frontWake.setAttribute("d", inFront ? dWake : "");
+        rearWake.setAttribute("d", inFront ? "" : dWake);
+        rearWake.style.opacity = inFront ? "" : String(0.45 + (depth + 1) * 0.2);
         schedule();
         return;
       }
+
+      // 2. Despegue desde la órbita del Hero hacia la trayectoria principal
       departureAngle ??= idleAngle;
       if (scroll <= launchDistance) {
         const fraction = (scroll - 1) / (launchDistance - 1);
@@ -227,75 +300,108 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         const before = flightPoint(Math.max(0, fraction - .01));
         const after = flightPoint(Math.min(1, fraction + .01));
         const heading = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
-        const scale = 1.08 + Math.sin(departureAngle) * .13 * (1 - fraction);
-        positionShip(fore, point, heading, scale);
-        lightWake(launchWakePoint(fraction - .28), point);
-        rearWake.setAttribute("d", "");
-        frontWake.setAttribute("d", wakePath(fraction - .28, fraction - .055, launchWakePoint));
+        const depth = Math.sin(departureAngle) * (1 - fraction) - fraction * 0.3;
+        // En móvil o al entrar en la zona de contenido pasa por detrás para no tapar botones/tarjetas
+        const inFront = !isMobile && fraction < 0.65 && depth >= 0;
+        positionShip(inFront, point, heading, depth, now);
+        lightWake(launchWakePoint(fraction - .24), launchWakePoint(fraction - .09));
+        const dWake = wakePath(fraction - .24, fraction - .09, launchWakePoint);
+        frontWake.setAttribute("d", inFront ? dWake : "");
+        rearWake.setAttribute("d", inFront ? "" : dWake);
+        if (thrustBoost > 0.04) schedule();
         return;
       }
+
+      // 3. Espiral final sumergiéndose en el agujero negro
       if (target >= flightEnd) {
         const point = spiralPoint(capture);
         const ahead = spiralPoint(Math.min(1, capture + .012));
         const angle = Math.atan2(ahead.y - point.y, ahead.x - point.x) * 180 / Math.PI;
-        const scale = 1.2 * (1 - capture ** 1.7);
-        positionShip(fore, point, angle, scale);
-        fore.style.opacity = String(Math.min(1, (1 - capture) * 5));
+        const scale = 1.15 * (1 - capture ** 1.65);
+        const opacity = Math.min(1, (1 - capture) * 4.5);
+        positionShip(true, point, angle, 0.2, now, scale, opacity);
         rearWake.setAttribute("d", "");
         const entryPoint = (phase: number) => phase < 0 ? pointAtDistance(length + phase * 400) : spiralPoint(phase);
         const start = capture - .22 * (1 - capture);
-        lightWake(entryPoint(start), point);
-        frontWake.setAttribute("d", wakePath(start, capture - .012, entryPoint));
-        frontWake.style.opacity = fore.style.opacity;
+        const head = capture - .045 * (1 - capture);
+        lightWake(entryPoint(start), entryPoint(head));
+        frontWake.setAttribute("d", wakePath(start, head, entryPoint));
+        frontWake.style.opacity = String(opacity);
         return;
       }
+
+      // 4. Vuelo principal: SIEMPRE detrás de tarjetas/secciones salvo al rodear el frente de un planeta o entrar al agujero negro
       const point = pointAtDistance(progress);
-      const before = pointAtDistance(progress - 4);
-      const after = pointAtDistance(progress + 4);
+      const before = pointAtDistance(progress - 6);
+      const after = pointAtDistance(progress + 6);
       const angle = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
-      const frontPass = flybys.find(pass => target >= pass.start && target <= pass.end);
-      const foreground = progress < 150 || target >= finaleStart || Boolean(frontPass);
-      const ship = foreground ? fore : aft;
-      const flybyScale = frontPass
-        ? Math.sin(Math.PI * (target - frontPass.start) / (frontPass.end - frontPass.start)) * .3
-        : 0;
-      positionShip(ship, point, angle, 1.08 + flybyScale);
-      const head = progress - 16;
-      const tail = Math.max(-70, head - 138);
+
+      const pass = flybys.find(item => target >= item.backStart && target <= item.end);
+      let depth = -0.35; // plano trasero estable durante tramos sobre secciones y tarjetas
+      let inFront = target >= finaleStart;
+
+      if (pass) {
+        if (target < pass.crossover) {
+          // Tramo trasero detrás del planeta: depth baja suavemente -0.25 -> -1 -> 0
+          const t = (target - pass.backStart) / Math.max(1, pass.crossover - pass.backStart);
+          depth = -0.25 * (1 - t) - Math.sin(Math.PI * t) * 0.75;
+          inFront = false;
+        } else {
+          // Tramo delantero frente al planeta (sin tarjetas): surge al primer plano 0 -> +1 -> 0
+          const t = (target - pass.crossover) / Math.max(1, pass.end - pass.crossover);
+          depth = Math.sin(Math.PI * t);
+          inFront = true;
+        }
+      } else if (inFront) {
+        depth = 0.25;
+      }
+
+      positionShip(inFront, point, angle, depth, now);
+
+      // La estela empieza detrás de la llama (progress - 26) para no encimarse con el propulsor
+      const head = progress - (isMobile ? 18 : 26);
+      const tail = Math.max(-60, head - (110 + thrustBoost * 36));
       const departureWakePoint = (distance: number) => distance < 0
         ? launchWakePoint(1 + distance / 216)
         : pointAtDistance(distance);
-      lightWake(departureWakePoint(tail), point);
-      rearWake.setAttribute("d", progress < 150 || target >= finaleStart ? "" : wakePath(Math.max(0, tail), head));
-      const front = frontSegments.find(pass => pass.start < head && pass.end > tail);
-      frontWake.setAttribute("d", progress < 150 || target >= finaleStart
-        ? wakePath(tail, head, departureWakePoint)
-        : tail < 0
+      lightWake(departureWakePoint(tail), departureWakePoint(Math.max(tail + 1, head)));
+      rearWake.setAttribute("d", inFront ? "" : wakePath(Math.max(0, tail), Math.max(0, head)));
+      rearWake.style.opacity = inFront ? "" : "0.55";
+      const front = frontSegments.find(seg => seg.start < head && seg.end > tail);
+      frontWake.setAttribute("d", inFront
         ? wakePath(tail, head, departureWakePoint)
         : front ? wakePath(Math.max(front.start, tail), Math.min(front.end, head)) : "");
+
+      if (thrustBoost > 0.04) schedule();
     };
+
     const schedule = () => { if (!frame && !document.hidden) frame = requestAnimationFrame(draw); };
     const measure = () => {
       const rect = regionEl.getBoundingClientRect();
       top = rect.top + window.scrollY;
       const mobile = rect.width < 700;
+      isMobile = mobile;
       const logoRect = logo.getBoundingClientRect();
       const heroRect = hero.getBoundingClientRect();
       const coreRect = core.getBoundingClientRect();
       const centerX = Math.min(logoRect.left + logoRect.width * .53 - rect.left, rect.width * (mobile ? .72 : .80));
       launch = {
         x: centerX,
-        y: heroRect.top - rect.top + heroRect.height * (mobile ? .32 : .46),
-        rx: Math.min(logoRect.width * .43, rect.width - centerX - 25),
-        ry: Math.min(logoRect.height * .40, mobile ? 89 : 168),
+        y: heroRect.top - rect.top + heroRect.height * (mobile ? .22 : .46),
+        rx: Math.min(logoRect.width * .37, rect.width - centerX - 48),
+        ry: Math.min(logoRect.height * .36, mobile ? 64 : 150),
       };
       sink = {
         x: coreRect.left + coreRect.width / 2 - rect.left,
         y: coreRect.top + coreRect.height / 2 - rect.top,
         radius: Math.min(108, coreRect.width * .32),
       };
-      flightStart = launch.y + launch.ry + (mobile ? 64 : 91);
-      exitX = Math.min(rect.width - 25, launch.x + launch.rx * .4);
+      flightStart = mobile
+        ? heroRect.bottom - rect.top - 16
+        : launch.y + launch.ry + 91;
+      exitX = mobile
+        ? 16
+        : Math.min(rect.width - 28, launch.x + launch.rx * .45);
       flightEnd = sink.y - sink.radius;
       finaleStart = contact.getBoundingClientRect().bottom - rect.top;
       viewportHeight = window.innerHeight;
@@ -314,15 +420,19 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
         const center = world.left + world.width / 2 - rect.left;
         const right = !mobile && center >= rect.width / 2;
         const radius = world.height * .29;
-        const reach = radius + (mobile ? 21 : 43);
+        const reach = radius + (mobile ? 18 : 42);
         return {
-          x: mobile ? 17 : Math.max(23, Math.min(rect.width - 23, center + (right ? reach : -reach))),
-          farX: Math.max(23, Math.min(rect.width - 23, center + (right ? -reach : reach))),
+          x: mobile ? 16 : Math.max(26, Math.min(rect.width - 26, center + (right ? reach : -reach))),
+          farX: Math.max(26, Math.min(rect.width - 26, center + (right ? -reach : reach))),
           y: world.top + world.height / 2 - rect.top,
           radius,
         };
       });
-      flybys = stops.map(stop => ({ start: stop.y + stop.radius * .06, end: stop.y + stop.radius * 1.36 }));
+      flybys = stops.map(stop => ({
+        backStart: stop.y - stop.radius * 1.27,
+        crossover: stop.y + stop.radius * .06,
+        end: stop.y + stop.radius * 1.36,
+      }));
       const startX = exitX;
       let d = `M ${startX} ${flightStart}`;
       let previous = { x: startX, y: flightStart };
@@ -349,7 +459,7 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       length = path.getTotalLength();
       active.style.strokeDasharray = String(length);
       samples = Array.from({ length: 513 }, (_, index) => path.getPointAtLength(length * index / 512));
-      frontSegments = flybys.map(pass => ({ start: distanceAtY(pass.start), end: distanceAtY(pass.end) }));
+      frontSegments = flybys.map(pass => ({ start: distanceAtY(pass.crossover), end: distanceAtY(pass.end) }));
       previousScroll = -1;
       cancelAnimationFrame(frame);
       draw();
@@ -378,30 +488,36 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
       <svg className="orbit-map" aria-hidden="true">
         <path ref={track} className="orbit-track" />
       </svg>
-      <svg className="orbit-map orbit-map--viewport" ref={rearViewport} aria-hidden="true">
+      <svg className="orbit-map orbit-map--viewport orbit-map--rear" ref={rearViewport} aria-hidden="true">
         <defs>
-          <linearGradient id="ship-wake-light" ref={wakeLight} gradientUnits="userSpaceOnUse">
-            <stop stopColor="#577ff6" stopOpacity="0" />
-            <stop offset=".43" stopColor="#776cf6" stopOpacity=".38" />
-            <stop offset=".82" stopColor="#6ecaff" stopOpacity=".88" />
-            <stop offset="1" stopColor="#dcf8ff" />
+          <linearGradient id="aft-wake" ref={aftWakeGrad} gradientUnits="userSpaceOnUse">
+            <stop stopColor="#4c82f5" stopOpacity="0" />
+            <stop offset=".5" stopColor="#6c78ff" stopOpacity=".32" />
+            <stop offset="1" stopColor="#8ce0ff" stopOpacity=".75" />
           </linearGradient>
+          <ShipDefs prefix="aft" />
         </defs>
         <path ref={trail} className="orbit-trail" />
-        <path ref={aftWake} className="orbit-wake" />
-        <g ref={aftShip} className="orbit-ship"><Ship /></g>
+        <path ref={aftWake} className="orbit-wake" stroke="url(#aft-wake)" />
+        <g ref={aftShip} className="orbit-ship orbit-ship--aft"><Ship prefix="aft" plumeRef={aftPlume} /></g>
       </svg>
       <svg className="orbit-map orbit-map--viewport orbit-map--foreground" ref={frontViewport} aria-hidden="true">
-        <path ref={foreWake} className="orbit-wake" />
-        <g ref={foreShip} className="orbit-ship"><Ship /></g>
+        <defs>
+          <linearGradient id="fore-wake" ref={foreWakeGrad} gradientUnits="userSpaceOnUse">
+            <stop stopColor="#4c82f5" stopOpacity="0" />
+            <stop offset=".5" stopColor="#6c78ff" stopOpacity=".38" />
+            <stop offset="1" stopColor="#a6eaff" stopOpacity=".85" />
+          </linearGradient>
+          <ShipDefs prefix="fore" />
+        </defs>
+        <path ref={foreWake} className="orbit-wake" stroke="url(#fore-wake)" />
+        <g ref={foreShip} className="orbit-ship orbit-ship--fore"><Ship prefix="fore" plumeRef={forePlume} /></g>
       </svg>
       {children}
       <section id="final-del-viaje" className="orbit-finale" aria-label="Final del viaje">
         <div className="black-hole" ref={blackHole} aria-hidden="true">
-          <div className="black-hole-lens" />
-          <div className="black-hole-disc" />
-          <div className="black-hole-shadow" />
-          <div className="black-hole-near-disc" />
+          <div className="black-hole-fallback" />
+          {bhMounted && bhWebGL && <BlackHole3D animate={bhOnScreen && !bhReduced} />}
         </div>
         <a className="orbit-restart" href="#inicio">Reiniciar viaje <span aria-hidden="true">↑</span></a>
       </section>
@@ -409,15 +525,82 @@ export function OrbitRoute({ children }: { children: ReactNode }) {
   );
 }
 
-function Ship() {
+/** Gradientes simétricos para que el volumen metálico 3D se vea natural en cualquier rotación (0°–360°). */
+function ShipDefs({ prefix }: { prefix: string }) {
   return (
     <>
-      <path d="M-9 -2.3 -31 0 -9 2.3Z" className="ship-exhaust" />
-      <path d="M-8 -3 -13 -7 -5 -6 -1 -3 M-8 3 -13 7 -5 6 -1 3" fill="#6789ad" />
-      <path d="M13 0C8 -4 1 -4.8 -5 -4L-10 -2V2L-5 4C1 4.8 8 4 13 0Z" fill="#eff5f8" stroke="#8ca6bf" strokeWidth=".65" />
-      <path d="M-2 1.1H10L13 0C9 3.2 1 4.8 -5 4L-10 2Z" fill="#a2b9d0" />
-      <path d="M1 -2.5Q4 -2.7 7 -1L1 -.65Z" fill="#254568" />
-      <path d="M-10 -1.45V1.45" stroke="#aee4ff" strokeWidth="1.8" />
+      <linearGradient id={`${prefix}-hull`} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#6e92ba" />
+        <stop offset="28%" stopColor="#e8f3ff" />
+        <stop offset="48%" stopColor="#ffffff" />
+        <stop offset="72%" stopColor="#b5cfe9" />
+        <stop offset="100%" stopColor="#4c6f96" />
+      </linearGradient>
+      <linearGradient id={`${prefix}-nose`} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#1464d6" />
+        <stop offset="55%" stopColor="#359dff" />
+        <stop offset="100%" stopColor="#9edaff" />
+      </linearGradient>
+      <linearGradient id={`${prefix}-fin`} x1="100%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#58b4ff" />
+        <stop offset="100%" stopColor="#174799" />
+      </linearGradient>
+      <linearGradient id={`${prefix}-visor`} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#0b2c5e" />
+        <stop offset="50%" stopColor="#2ca6ff" />
+        <stop offset="100%" stopColor="#ccf6ff" />
+      </linearGradient>
+      <linearGradient id={`${prefix}-plume-out`} x1="100%" y1="50%" x2="0%" y2="50%">
+        <stop offset="0%" stopColor="#94e6ff" stopOpacity="0.95" />
+        <stop offset="48%" stopColor="#468cff" stopOpacity="0.6" />
+        <stop offset="100%" stopColor="#7754ff" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id={`${prefix}-plume-in`} x1="100%" y1="50%" x2="0%" y2="50%">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+        <stop offset="55%" stopColor="#baf4ff" stopOpacity="0.88" />
+        <stop offset="100%" stopColor="#42a8ff" stopOpacity="0" />
+      </linearGradient>
     </>
+  );
+}
+
+function Ship({ prefix, plumeRef }: { prefix: string; plumeRef: React.RefObject<SVGGElement | null> }) {
+  return (
+    <g>
+      {/* Propulsión de plasma anclada exactamente en la tobera (-13, 0) */}
+      <g ref={plumeRef} transform="translate(-13 0)">
+        <path d="M0 -2.8 C-5 -3.6 -10 -1.8 -17 0 C-10 1.8 -5 3.6 0 2.8 Z" fill={`url(#${prefix}-plume-out)`} />
+        <path d="M0 -1.5 C-3.5 -1.8 -7 -0.8 -10.5 0 C-7 0.8 -3.5 1.8 0 1.5 Z" fill={`url(#${prefix}-plume-in)`} />
+      </g>
+
+      {/* Estabilizadores delta aerodinámicos simétricos */}
+      <path d="M-2.5 -4.1 L-12.5 -10.2 L-14.2 -9.1 L-10.5 -3.5 Z" fill={`url(#${prefix}-fin)`} stroke="#8fcbff" strokeWidth="0.4" />
+      <path d="M-2.5 4.1 L-12.5 10.2 L-14.2 9.1 L-10.5 3.5 Z" fill={`url(#${prefix}-fin)`} stroke="#8fcbff" strokeWidth="0.4" />
+
+      {/* Tobera metálica */}
+      <path d="M-10.5 -2.8 L-13.4 -3.4 L-13.4 3.4 L-10.5 2.8 Z" fill="#273c59" stroke="#7ea6cf" strokeWidth="0.35" />
+
+      {/* Fuselaje aerodinámico simétrico con volumen cilíndrico */}
+      <path
+        d="M19 0 C14.2 -4.2 7.5 -5.1 -1.2 -4.6 L-10.8 -3.1 L-10.8 3.1 L-1.2 4.6 C7.5 5.1 14.2 4.2 19 0 Z"
+        fill={`url(#${prefix}-hull)`}
+        stroke="#c6e1fa"
+        strokeWidth="0.45"
+      />
+
+      {/* Punta cónica azul eléctrico */}
+      <path d="M19 0 C15.8 -2.7 12.8 -3.9 10.2 -4.2 L10.2 4.2 C12.8 3.9 15.8 2.7 19 0 Z" fill={`url(#${prefix}-nose)`} />
+
+      {/* Visor panorámico estilizado de nave orbital */}
+      <path
+        d="M9.4 0 C7.6 -2.1 4.2 -2.4 1.6 -1.6 C1.1 -0.6 1.1 0.6 1.6 1.6 C4.2 2.4 7.6 2.1 9.4 0 Z"
+        fill={`url(#${prefix}-visor)`}
+        stroke="#9ad8ff"
+        strokeWidth="0.45"
+      />
+      {/* Brillo fino de cabina y línea dorsal */}
+      <path d="M7.6 -0.7 C5.8 -1.3 3.8 -1.3 2.3 -0.9" fill="none" stroke="#ffffff" strokeWidth="0.65" strokeLinecap="round" opacity="0.9" />
+      <path d="M-3.2 -0.45 L-11.2 -0.35 L-11.2 0.35 L-3.2 0.45 Z" fill="#1e75eb" opacity="0.9" />
+    </g>
   );
 }

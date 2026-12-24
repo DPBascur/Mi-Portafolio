@@ -3,11 +3,11 @@
 :root { color-scheme: dark; --ink:#f1f2ed; --muted:#a3a7ae; --acid:#b9ff67; --base:#090b0d; }
 * { box-sizing:border-box; }
 html { scroll-behavior:auto; }
-/* En escritorio el scroll por secciones lo anima useSectionScroll; en táctil se usa snap nativo. */
-@media (pointer:coarse) {
+/* En escritorio el scroll por secciones lo anima useSectionScroll; en móvil/táctil se mantiene scroll nativo libre sin snap que trabe Proyectos. */
+@media (pointer:coarse), (max-width:800px) {
   html:has(.orbit-journey) {
     scroll-behavior:smooth;
-    scroll-snap-type:y proximity;
+    scroll-snap-type:none;
   }
 }
 body { margin:0; background:var(--base); color:var(--ink); font-family:Arial,Helvetica,sans-serif; }
@@ -15,7 +15,7 @@ body { margin:0; background:var(--base); color:var(--ink); font-family:Arial,Hel
 :focus-visible { outline:2px solid var(--acid); outline-offset:4px; }
 a { color:inherit; text-decoration:none; }
 button { cursor:pointer; }
-section[id] { scroll-margin-top:24px; }
+section[id] { scroll-margin-top:84px; }
 #inicio { scroll-margin-top:0; }
 .site-shell { overflow:clip; }
 .section-wrap { width:min(1440px, calc(100% - 96px)); margin-inline:auto; }
@@ -111,6 +111,7 @@ body { background:var(--base); }
 .contact-links a:hover { color:#c6e5ff; }
 .footer { color:#9cacc3; }
 #github { padding-block:clamp(54px,7vw,105px); }
+.github-projects { background:#081222; border:1px solid #1e334e; border-radius:16px; padding:clamp(18px,3vw,38px); box-shadow:0 24px 60px rgba(2,8,20,.45); }
 .github-heading { display:flex; align-items:end; justify-content:space-between; gap:25px; margin-bottom:30px; }
 .github-heading h2 { margin-top:18px; font-size:clamp(2.4rem,4vw,4rem); line-height:1; }
 .github-heading h2 span { color:#65b8ff; }
@@ -259,16 +260,15 @@ body { background:var(--base); }
 .orbit-map--viewport { position:fixed; overflow:hidden; }
 .orbit-map--foreground { z-index:3; }
 .orbit-map > path { fill:none; stroke-width:1.5; stroke-linecap:round; }
-.orbit-track { stroke:#b27e8a44; }
-.orbit-trail { stroke:#ff697e; }
+.orbit-track { stroke:#5d9ce633; }
+.orbit-trail { stroke:#58b0ff; }
 .orbit-ship { visibility:hidden; }
 .orbit-map > .orbit-wake {
-  stroke:url(#ship-wake-light);
-  stroke-width:3.2;
+  stroke-width:2.1;
   stroke-linejoin:round;
-  filter:drop-shadow(0 0 4px #786dff);
+  filter:drop-shadow(0 0 3px #6794ff);
 }
-.orbit-map--foreground > .orbit-wake { stroke-width:4.2; filter:drop-shadow(0 0 5px #5f9eff); }
+.orbit-map--foreground > .orbit-wake { stroke-width:2.6; filter:drop-shadow(0 0 4px #5f9eff); }
 .orbit-map--foreground .orbit-ship { filter:drop-shadow(0 0 4px #75b6ff88); }
 .ship-exhaust { fill:#78bfff; opacity:.65; filter:drop-shadow(0 0 3px #439bf7); }
 .orbit-world-drift { position:absolute; inset:0; }
@@ -282,35 +282,20 @@ body { background:var(--base); }
   background:radial-gradient(ellipse 52% 52% at 50% 43%, #222045 0%, #10152c 46%, transparent 90%);
 }
 .black-hole {
-  width:min(88vw, 485px);
-  aspect-ratio:1.52;
+  width:min(94vw, 620px);
+  aspect-ratio:1.58;
   position:relative;
   z-index:1;
-  transform:rotate(-12deg);
   pointer-events:none;
 }
-.black-hole > div { position:absolute; border-radius:50%; }
-.black-hole-lens {
-  inset:8% 22%;
-  background:
-    radial-gradient(ellipse at 50% 52%, transparent 38%, #9975e944 52%, transparent 68%),
-    radial-gradient(ellipse at 52% 68%, #30166b 20%, transparent 66%);
-  opacity:.8;
+.black-hole-fallback {
+  position:absolute;
+  inset:24% 33%;
+  border-radius:50%;
+  background:#02040a;
+  box-shadow:0 0 0 1.5px #9fd4ff88, 0 0 34px #4d8eff99, 0 0 70px #6f55ff55;
 }
-.black-hole-disc,.black-hole-near-disc {
-  inset:36% 1% 34%;
-  background:
-    repeating-radial-gradient(ellipse at 50% 50%, #fff0 0 7%, #d8cfff85 7.8%, #fff0 9% 14%),
-    radial-gradient(ellipse at 51% 52%, transparent 25%, #9676fa 38%, #f3dfff 45%, #6daaff 55%, #5349d6 63%, transparent 72%);
-  mask-image:radial-gradient(ellipse, #000 38%, #000b 61%, transparent 73%);
-  filter:drop-shadow(0 0 12px #916cff);
-}
-.black-hole-shadow {
-  inset:21% 31%;
-  background:#020307;
-  box-shadow:0 -2px 0 #eee2ff, 0 -5px 13px #9b7efed9, 0 8px 21px #3730a977;
-}
-.black-hole-near-disc { clip-path:inset(51% 0 0); }
+.black-hole:has(canvas) .black-hole-fallback { visibility:hidden; }
 .orbit-restart {
   position:relative;
   z-index:4;
@@ -368,7 +353,7 @@ body { background:var(--base); }
   background:radial-gradient(ellipse at center, color-mix(in srgb, var(--world-dark) 68%, transparent), transparent 69%);
 }
 .orbit-fallback {
-  width:54%;
+  width:45%;
   aspect-ratio:1;
   left:50%;
   top:50%;
@@ -447,10 +432,10 @@ html { scrollbar-width:thin; scrollbar-color:#2c64ad #050a14; }
 @media (max-width:1100px), (pointer:coarse) { .section-rail { display:none; } }
 
 /* Indicador de scroll del héroe */
-.scroll-cue { position:absolute; z-index:2; left:50%; bottom:26px; display:grid; justify-items:center; gap:10px; transform:translateX(-50%); color:#9fb6d3; font-size:10px; font-weight:700; letter-spacing:.28em; text-transform:uppercase; }
-.scroll-cue i { position:relative; width:1px; height:46px; background:#9fb6d333; overflow:hidden; }
-.scroll-cue i::after { content:""; position:absolute; left:0; top:0; width:1px; height:18px; background:linear-gradient(transparent,#7cc4ff); animation:cue-fall 2.1s cubic-bezier(.65,0,.35,1) infinite; }
-@keyframes cue-fall { from { transform:translateY(-20px); } to { transform:translateY(48px); } }
+.scroll-cue { position:absolute; z-index:2; left:50%; bottom:84px; display:grid; justify-items:center; gap:8px; transform:translateX(-50%); color:#9fb6d3; font-size:10px; font-weight:700; letter-spacing:.28em; text-transform:uppercase; }
+.scroll-cue i { position:relative; width:1px; height:28px; background:#9fb6d333; overflow:hidden; }
+.scroll-cue i::after { content:""; position:absolute; left:0; top:0; width:1px; height:14px; background:linear-gradient(transparent,#7cc4ff); animation:cue-fall 2.1s cubic-bezier(.65,0,.35,1) infinite; }
+@keyframes cue-fall { from { transform:translateY(-16px); } to { transform:translateY(30px); } }
 @media (max-width:800px) { .scroll-cue { display:none; } }
 
 /* Microinteracciones */
@@ -481,3 +466,46 @@ html { scrollbar-width:thin; scrollbar-color:#2c64ad #050a14; }
 .contact-links a svg { transition:transform .4s cubic-bezier(.22,1,.36,1); }
 .contact-links a:hover svg { transform:translate(3px,-3px); }
 @media (prefers-reduced-motion:reduce) { .scroll-cue i::after, .contact-section::before { animation:none; } }
+
+/* ===== Móvil: sin dock flotante, menú siempre visible y scroll nativo fluido ===== */
+@media (max-width:800px) {
+  .dock-host { display:none; }
+  .site-header[data-hidden="true"] { transform:none; }
+  .hero { min-height:min(650px, 100svh); height:auto; padding-top:96px; padding-bottom:44px; }
+  .hero-copy { padding:24px 0 32px; }
+  .section-wrap { width:auto; margin-inline:42px 16px; }
+  .site-header { left:12px; right:12px; }
+  .site-nav-mobile { background:rgba(6,15,29,.96); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+  .hero-logo { width:84%; height:42%; top:6%; right:-6%; opacity:.42; mask-image:linear-gradient(to right,transparent 0%,#000 18%,#000 72%,transparent 100%); }
+  .orbit-stop { padding-left:12px; }
+  .footer { padding-bottom:40px; }
+  .about-photo { height:380px; }
+  .orbit-copy h2 { font-size:clamp(2.5rem,12vw,3.3rem); }
+}
+
+/* ===== Escena 3D, planos de profundidad y cohete espacial ===== */
+.orbit-journey > .hero { isolation:auto; }
+.orbit-journey > section:not(.hero) { position:relative; z-index:1; }
+.orbit-map--rear { z-index:0; }
+.hero-logo { z-index:1; }
+.hero-copy-fx { z-index:2; }
+.hero-3d-canvas { position:absolute; z-index:-2; inset:0 -5vw; pointer-events:none; mask-image:linear-gradient(to bottom,#000 68%,transparent 100%); }
+.plane3d-wrap { perspective:1200px; }
+.plane3d-inner { transform-origin:center top; will-change:transform,opacity; }
+.tilt3d-stage { perspective:1100px; }
+.tilt3d-body { position:relative; width:100%; height:100%; will-change:transform; border-radius:inherit; }
+.tilt3d-glare { position:absolute; inset:0; z-index:12; border-radius:inherit; pointer-events:none; mix-blend-mode:screen; }
+.about-photo-tilt { width:100%; border-radius:22px; }
+.about-section .plane3d-wrap { margin-top:30px; }
+
+/* Profundidad 3D del cohete (plano delantero vs plano trasero) */
+.orbit-ship--fore { filter:drop-shadow(0 0 8px rgba(84,174,255,.72)) drop-shadow(0 5px 12px rgba(3,8,20,.6)); }
+.orbit-ship--aft { filter:drop-shadow(0 0 3px rgba(96,130,210,.35)); }
+
+/* Elevación 3D sutil en tarjetas y chips */
+.skill-items .tech-chip { transform-style:preserve-3d; }
+.skill-items .tech-chip:hover { transform:translateY(-4px) scale(1.03); box-shadow:0 10px 22px rgba(2,10,24,.55), 0 0 14px rgba(72,158,255,.22); }
+
+@media (max-width:800px) {
+  .hero-3d-canvas { inset:0 -16px; opacity:.72; }
+}

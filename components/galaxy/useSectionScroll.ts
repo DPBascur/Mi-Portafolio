@@ -42,8 +42,9 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
     if (!root) return;
 
     const fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const narrow = window.matchMedia("(max-width: 800px)");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!fine.matches || reduced.matches) return;
+    const isEnabled = () => fine.matches && !narrow.matches && !reduced.matches;
 
     const sections = [...root.querySelectorAll<HTMLElement>(":scope > section[id]")];
     let stops: Stop[] = [];
@@ -116,12 +117,16 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
       const destination = clamp(y, 0, maxScroll);
       const distance = Math.abs(destination - pos);
       if (distance < 2) return;
-      snap = { from: pos, to: destination, started: performance.now(), duration: clamp(680 + Math.sqrt(distance) * 17, 820, 1700), direction };
+      snap = { from: pos, to: destination, started: performance.now(), duration: clamp(520 + Math.sqrt(distance) * 11, 620, 1150), direction };
       target = destination;
       run();
     }
 
     function goTo(y: number) {
+      if (!isEnabled()) {
+        window.scrollTo({ top: clamp(y, 0, maxScroll), behavior: "smooth" });
+        return;
+      }
       gesture += 1;
       held = gesture;
       snapGesture = gesture;
@@ -179,6 +184,7 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
     }
 
     function onWheel(event: WheelEvent) {
+      if (!isEnabled()) return;
       if (event.ctrlKey || event.defaultPrevented || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       if (hasNativeScroller(event.target, event.deltaY)) return;
       event.preventDefault();
@@ -195,6 +201,7 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
     }
 
     function onKey(event: KeyboardEvent) {
+      if (!isEnabled()) return;
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const element = event.target instanceof Element ? event.target : null;
       if (element?.closest("input, select, textarea, [contenteditable='true'], [role='slider']")) return;
@@ -222,6 +229,7 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
     }
 
     function onClick(event: MouseEvent) {
+      if (!isEnabled()) return;
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href^='#']") : null;
       if (!link || link.classList.contains("skip-link")) return;
@@ -229,7 +237,7 @@ export function useSectionScroll(region: RefObject<HTMLDivElement | null>) {
       const element = id ? document.getElementById(id) : null;
       if (id && !element) return;
       event.preventDefault();
-      goTo(element ? yFor(element) : 0);
+      goTo(!id || id === "inicio" ? 0 : yFor(element!));
       history.replaceState(null, "", id ? `#${id}` : window.location.pathname);
     }
 
